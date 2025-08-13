@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>😈 Reaction Smash — Trollface (Devnet)</title>
+  <style>
+    :root{--bg:#0b0b0f;--fg:#f3f4f6;--muted:#9aa0a6;--brand:#7c3aed;--card:#13131a;--line:#22233a;--pill:#1f2937}
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 800px at 20% -10%,#171723,transparent),var(--bg);color:var(--fg);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto}
+    .wrap{max-width:980px;margin:0 auto;padding:20px}
+    .nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+    .brand{display:flex;gap:10px;align-items:center}
+    .logo{width:40px;height:40px;border-radius:999px;background:#1b1b26;display:grid;place-items:center;border:1px solid var(--line);font-size:20px}
+    h1{font-size:22px;margin:0}
+    .sub{color:var(--muted);font-size:14px;margin-top:4px}
+    .btn{appearance:none;border:none;border-radius:999px;padding:10px 14px;background:var(--brand);color:white;font-weight:700;cursor:pointer}
+    .btn.secondary{background:#2b2d42}
+    .pill{background:var(--pill);padding:6px 10px;border-radius:999px;border:1px solid #374151;color:#d1d5db}
+    .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+    @media (max-width:920px){.grid{grid-template-columns:1fr}}
+    .card{background:rgba(19,19,26,.9);backdrop-filter: blur(6px);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+    .hero{display:flex;flex-direction:column;align-items:center;gap:14px}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .circle{width:320px;height:320px;border-radius:999px;background:#151523;border:3px solid #2b2d42;display:grid;place-items:center;user-select:none;transition:box-shadow .15s, transform .05s}
+    .circle.ready{box-shadow:0 0 0 4px rgba(34,197,94,.35), 0 0 40px rgba(34,197,94,.2)}
+    .score{font-size:56px;font-weight:800}
+    .meter{height:10px;background:#0f0f16;border:1px solid #27293f;border-radius:999px;overflow:hidden;width:100%}
+    .meter>div{height:100%;width:0%;background:linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6)}
+    .muted{color:#9aa0a6}
+    input[type="number"],select{width:100%;background:#0f0f16;border:1px solid #27293f;color:var(--fg);padding:10px;border-radius:12px}
+    footer{margin-top:18px;color:#94a3b8;font-size:12px;text-align:center}
+  </style>
+
+  <!-- Devnet overrides: put your REAL devnet house pubkey here -->
+  <script>
+    window.RPC_URL_OVERRIDE = "https://api.devnet.solana.com";
+    window.HOUSE_WALLET_OVERRIDE = "EJL6XNLxhcoSW8RsGh8WcqWGuNwwVb7Gp8jHrw2ACJEY";
+  </script>
+</head>
+<body>
+  <div class="wrap">
+    <div class="nav">
+      <div class="brand">
+        <div class="logo">😈</div>
+        <div>
+          <h1>Reaction Smash — Trollface</h1>
+          <div class="sub">Only click when it flashes green. 10s. Beat the target to win SOL.</div>
+        </div>
+      </div>
+      <div class="row">
+        <span class="pill" id="netPill">Network: devnet</span>
+        <span class="pill" id="housePill">House: …</span>
+        <button class="btn" id="connectBtn">Connect Phantom</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Game -->
+      <div class="card">
+        <div class="hero">
+          <div class="row" style="justify-content:center;gap:12px">
+            <span class="pill">Target: <b id="target">—</b></span>
+            <span class="pill">Time: <b>10s</b></span>
+            <span class="pill">Payout: <b>1.9×</b></span>
+          </div>
+          <div class="circle" id="clickArea">
+            <img src="/trollface.png" width="240" height="240" alt="trollface"/>
+          </div>
+          <div class="score" id="score">0</div>
+          <div class="meter"><div id="meterBar"></div></div>
+          <div class="row" style="gap:8px">
+            <button class="btn secondary" id="practiceBtn">Practice</button>
+            <button class="btn" id="startBtn">Deposit & Start</button>
+          </div>
+          <div class="muted" id="banter">Wait for green…</div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="card">
+        <div class="row"><span>Bet (SOL)</span>
+          <input id="bet" type="text" value="0.02" style="width:120px">
+        </div>
+        <div class="row" style="margin-top:8px"><span>Difficulty</span>
+          <select id="difficulty">
+            <option value="auto">Auto by bet</option>
+            <option value="normal">Normal</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+        <div style="margin-top:12px">
+          <div id="status" class="muted">Not connected.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Devnet build (free SOL). Replace the image with your own art before mainnet.
+    </footer>
+  </div>
+
+<script type="module">
+  import { Connection, PublicKey, SystemProgram, Transaction } from "https://esm.sh/@solana/web3.js@1.95.3";
+
+  const RPC_URL = (window.RPC_URL_OVERRIDE)||"https://api.devnet.solana.com";
+  const HOUSE_WALLET = (window.HOUSE_WALLET_OVERRIDE)||"CHANGE_ME";
+  const $ = (id)=>document.getElementById(id);
+  const setStatus = (t)=> $('status').textContent=t;
+
+  $('housePill').textContent = 'House: '+(HOUSE_WALLET.length>8? HOUSE_WALLET.slice(0,4)+'…'+HOUSE_WALLET.slice(-4): '—');
+
+  let wallet=null; let conn = new Connection(RPC_URL,'confirmed');
+  function getPhantom(){ return window.solana && window.solana.isPhantom ? window.solana : null; }
+
+  $('connectBtn').onclick = async ()=>{
+    const p = getPhantom();
+    if(!p){ window.open('https://phantom.app/', '_blank'); return; }
+    const resp = await p.connect();
+    wallet = p;
+    setStatus('Connected: '+resp.publicKey.toBase58());
+  };
+
+  // WS/game state
+  const clickArea = $('clickArea');
+  let ws=null, sessionId=null, endAt=0, started=false;
+
+  clickArea.addEventListener('click', ()=>{
+    if(!started || !ws || ws.readyState!==1) return;
+    ws.send(JSON.stringify({ t: Date.now(), type:'click' }));
+  });
+
+  // meter updater
+  setInterval(()=>{
+    if(!started || !endAt) return;
+    const total = 10000;
+    const left = Math.max(0, endAt - Date.now());
+    const pct = Math.min(100, 100 - Math.floor((left/total)*100));
+    $('meterBar').style.width = pct + '%';
+  }, 120);
+
+  $('practiceBtn').onclick = ()=> setStatus('Practice is visual only. Paid rounds are server-verified.');
+
+  $('startBtn').onclick = async ()=>{
+    if(!wallet){ await $('connectBtn').onclick(); if(!wallet) return; }
+
+    // locale-safe parse: comma -> dot
+    const betStr = ( $('bet').value || '0' ).replace(',', '.').trim();
+    const betSol = parseFloat(betStr);
+    if(isNaN(betSol)||betSol<0.005){ setStatus('Min bet 0.005 SOL'); return; }
+
+    try{
+      const player = wallet.publicKey; const betLamports = Math.floor(betSol*1e9);
+      const { blockhash } = await conn.getLatestBlockhash();
+      const tx = new Transaction({ recentBlockhash:blockhash, feePayer:player });
+      tx.add(SystemProgram.transfer({ fromPubkey:player, toPubkey:new PublicKey(HOUSE_WALLET), lamports:betLamports }));
+      const sig = await wallet.signAndSendTransaction(tx);
+      setStatus('Bet sent: '+sig.signature.slice(0,8)+'…');
+
+      // wait for confirmation so server can find it
+      try {
+        await conn.confirmTransaction(sig.signature, 'confirmed');
+        await new Promise(r=>setTimeout(r, 600));
+      } catch(e){}
+
+      // start round
+      console.log('DEBUG betLamports=', betLamports, 'HOUSE_WALLET=', HOUSE_WALLET);
+      const startRes = await fetch('/api/start',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ betSig: sig.signature, user: player.toBase58(), betLamports, difficulty: $('difficulty').value })
+      });
+      const data = await startRes.json();
+      if(!data.ok){ setStatus('Start failed: '+(data.error||'error')); return; }
+
+      sessionId = data.sessionId; endAt = data.endAt; $('target').textContent = data.target;
+      started=true; $('score').textContent='0';
+
+      // WS for clicks/phase
+      const proto = location.protocol==='https:'?'wss':'ws';
+      ws = new WebSocket(`${proto}://${location.host}/ws?sessionId=${sessionId}`);
+      ws.onopen = ()=> setStatus('Round live! Wait for green…');
+      ws.onmessage = (ev)=>{
+        const msg = JSON.parse(ev.data);
+        if(msg.type==='phase'){ if(msg.on) clickArea.classList.add('ready'); else clickArea.classList.remove('ready'); }
+        if(msg.type==='score'){ $('score').textContent = String(msg.clicks); }
+        if(msg.type==='end'){
+          started=false; ws.close();
+          if(msg.win){ setStatus('WIN! Payout tx: '+(msg.payout?.slice(0,8)||'')+'…'); }
+          else setStatus(`Lose. ${msg.clicks}/${data.target}`);
+          clickArea.classList.remove('ready');
+        }
+        if(msg.type==='error'){ setStatus('Error: '+msg.error); }
+      };
+    }catch(e){ console.error(e); setStatus('Bet rejected or wallet error.'); }
+  };
+</script>
+</body>
+</html>
